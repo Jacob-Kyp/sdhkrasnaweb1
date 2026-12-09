@@ -1,0 +1,325 @@
+import { SUPABASE_URL, SUPABASE_ANON_KEY, BUCKET } from './config.js';
+
+const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+let sb = null;
+let session = null;
+const DB = { items: [], settings: {} };
+
+/* ---------- pomocné ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safe = (u) => { u = String(u || '').trim(); return /^(https?:\/\/|media\/|\/|mailto:|tel:|#)/i.test(u) ? esc(u) : ''; };
+const isAdmin = () => !!session;
+const S = (k) => DB.settings[k] ?? '';
+const col = (c) => DB.items.filter((x) => x.collection === c).sort((a, b) => a.sort - b.sort);
+const cz = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${+m[3]}. ${+m[2]}. ${m[1]}` : (iso || ''); };
+const nl = (t) => esc(t);
+const lines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+const cells = (l) => l.split('|').map((x) => x.trim());
+const telhref = (t) => 'tel:' + String(t).replace(/[^+\d]/g, '');
+
+/* ---------- konfigurace sbírek (veřejné stránky i administrace) ---------- */
+const F = {
+  text: (k, l, h) => ({ k, l, t: 'text', h }),
+  area: (k, l, h) => ({ k, l, t: 'textarea', h }),
+  url: (k, l, h) => ({ k, l, t: 'url', h }),
+  img: (k, l, h) => ({ k, l, t: 'image', h }),
+  imgs: (k, l, h) => ({ k, l, t: 'images', h }),
+  date: (k, l, h) => ({ k, l, t: 'date', h }),
+  vids: (k, l, h) => ({ k, l, t: 'videos', h }),
+  sel: (k, l, o) => ({ k, l, t: 'select', o }),
+};
+const COLS = {
+  posts: { label: 'Aktuality', one: 'příspěvek', byDate: true, f: [F.date('date', 'Datum'), F.text('title', 'Nadpis'), F.area('text', 'Text', 'Nový řádek zůstane zachován.'), F.imgs('photos', 'Fotky a plakáty (zobrazí se pod textem)'), F.vids('videos', 'Videa', 'Jedno video na řádek: Název | https://youtu.be/…'), F.url('album', 'Odkaz na fotoalbum')], name: (d) => d.title, sub: (d) => cz(d.date) },
+  albums: { label: 'Fotogalerie – alba', one: 'album', f: [F.text('date', 'Datum nebo rok'), F.text('title', 'Název'), F.url('url', 'Odkaz na album')], name: (d) => d.title, sub: (d) => d.date },
+  posters: { label: 'Fotogalerie – plakáty', one: 'plakát', f: [F.img('image', 'Plakát'), F.text('title', 'Popis pod plakátem')], name: (d) => d.title },
+  vybor: { label: 'Výkonný výbor', one: 'člena', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno')], name: (d) => d.name, sub: (d) => d.role },
+  jednotka: { label: 'Zásahová jednotka', one: 'člena', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno')], name: (d) => d.name, sub: (d) => d.role },
+  kontakty: { label: 'Kontakty sboru', one: 'kontakt', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno'), F.text('phone', 'Telefon (nepovinné)')], name: (d) => d.name, sub: (d) => d.role },
+  historie: { label: 'Historie sboru', one: 'záznam', f: [F.text('year', 'Rok'), F.area('text', 'Text')], name: (d) => d.year, sub: (d) => d.text.slice(0, 80) },
+  akce: { label: 'Akce v průběhu roku', one: 'akci', f: [F.text('text', 'Akce')], name: (d) => d.text },
+  vozidla: { label: 'Technika – vozidla', one: 'vozidlo', f: [F.text('kicker', 'Druh'), F.text('title', 'Název'), F.text('subtitle', 'Podtitulek'), F.area('specs', 'Parametry', 'Jeden na řádek: Název | Hodnota')], name: (d) => d.title },
+  vozidla_historie: { label: 'Technika – vozidla v historii', one: 'vozidlo', f: [F.text('text', 'Vozidlo')], name: (d) => d.text },
+  vysledky: { label: 'Soutěž – výsledky', one: 'tabulku', f: [F.sel('kind', 'Druh', [['pohar', 'O pohár starosty obce'], ['mladi', 'Mladí hasiči (přehled soutěží)']]), F.text('year', 'Rok'), F.text('category', 'Kategorie (např. Mladší žáci)'), F.text('columns', 'Záhlaví sloupců', 'Odděl svislou čarou: Pořadí | Družstvo | LP | PP'), F.area('rows', 'Řádky tabulky', 'Jeden řádek na jednu řadu tabulky, buňky odděl svislou čarou |')], name: (d) => `${d.year} – ${d.category}`, sub: (d) => (d.kind === 'pohar' ? 'Pohár starosty obce' : 'Mladí hasiči') },
+  partners: { label: 'Partneři', one: 'partnera', f: [F.img('logo', 'Logo'), F.text('title', 'Nadpis'), F.area('text', 'Text')], name: (d) => d.title },
+  sponsors: { label: 'Sponzoři', one: 'sponzora', f: [F.text('name', 'Název'), F.url('url', 'Web (nepovinné)'), F.img('logo', 'Logo (nepovinné)')], name: (d) => d.name },
+  links: { label: 'Odkazy', one: 'odkaz', f: [F.text('title', 'Název'), F.url('url', 'Adresa')], name: (d) => d.title },
+  obec: { label: 'Obec Krásná – texty', one: 'blok', f: [F.text('title', 'Nadpis'), F.area('text', 'Text')], name: (d) => d.title },
+};
+const SETTINGS = [
+  ['Úvodní stránka', [['hero_kicker', 'Malý nadpis'], ['hero_title', 'Hlavní nadpis'], ['hero_sub', 'Podnadpis'], ['hero_text', 'Úvodní text', 1], ['partners_home_title', 'Nadpis bloku s partnery'], ['mas_text', 'Text o projektu MAS', 1], ['mas_image', 'Obrázek MAS', 'img']]],
+  ['O sboru', [['sbor_jednotka', 'Jednotka', 1], ['sbor_mladi', 'Mladí hasiči (krátce)', 1], ['sbor_dospeli', 'Dospělí', 1], ['sbor_pohar', 'Pohár starosty', 1], ['sbor_mladi_text', 'Naši mladí hasiči', 1], ['home_banner_image', 'Fotka mladých hasičů', 'img'], ['clenska_zakladna', 'Členská základna', 1]]],
+  ['Kontakty', [['kontakt_adresa', 'Adresa sboru'], ['kontakt_ico', 'IČO a právní forma'], ['kontakt_email', 'E-mail sboru'], ['ou_adresa', 'Obecní úřad – adresa'], ['ou_hodiny', 'Obecní úřad – hodiny'], ['ou_email', 'Obecní úřad – e-mail'], ['ou_tel', 'Obecní úřad – telefony'], ['ou_web', 'Obecní úřad – web']]],
+  ['Úvody stránek a patička', [['technika_intro', 'Technika – úvod', 1], ['foto_intro', 'Fotogalerie – úvod', 1], ['soutez_intro', 'Soutěž – úvod', 1], ['footer1', 'Patička – řádek 1'], ['footer2', 'Patička – řádek 2']]],
+];
+
+/* ---------- data ---------- */
+async function load() {
+  if (DEMO) {
+    const j = await (await fetch('data/seed.json')).json();
+    DB.items = j.items.map((x, i) => ({ id: 'd' + i, ...x }));
+    DB.settings = j.settings;
+    return;
+  }
+  const a = await sb.from('items').select('id,collection,sort,data').order('sort');
+  const b = await sb.from('settings').select('key,value');
+  if (a.error || b.error) throw new Error((a.error || b.error).message);
+  DB.items = a.data.map((x) => ({ id: x.id, collection: x.collection, sort: x.sort, ...{ data: x.data } }));
+  DB.settings = Object.fromEntries(b.data.map((x) => [x.key, x.value]));
+}
+const data = (x) => x.data;
+
+/* ---------- navigace ---------- */
+const NAV = [['/', 'Úvod'], ['/aktuality', 'Aktuality'], ['/sbor', 'O sboru'], ['/technika', 'Technika'], ['/fotogalerie', 'Fotogalerie'], ['/soutez', 'Soutěž'], ['/partneri', 'Partneři'], ['/sponzori', 'Sponzoři'], ['/odkazy', 'Odkazy'], ['/kontakty', 'Kontakty a obec']];
+const route = () => { const h = location.hash.replace(/^#/, '') || '/'; const p = h.split('/').filter(Boolean); return { path: '/' + (p[0] || ''), parts: p, h }; };
+function chrome() {
+  const r = route();
+  $('#nav').innerHTML = NAV.map(([p, l]) => `<a href="#${p}" class="${r.path === p || (p === '/' && r.h === '/') ? 'on' : ''}">${l}</a>`).join('');
+  $('#f1').textContent = S('footer1'); $('#f2').textContent = S('footer2');
+  $('#loginlink').textContent = isAdmin() ? 'Správa webu' : 'Přihlásit se';
+  const ab = $('#adminbar');
+  if (isAdmin()) {
+    ab.hidden = false;
+    ab.innerHTML = `<div class="wrap"><span>Přihlášen: ${esc(session.user.email)}</span><a href="#/admin">Správa obsahu</a><button class="btn sm" id="logout">Odhlásit</button></div>`;
+    $('#logout').onclick = async () => { await sb.auth.signOut(); };
+  } else ab.hidden = true;
+}
+const manage = (c, text) => (isAdmin() ? `<div class="ctl"><a class="btn sm primary" href="#/admin/${c}">${text || 'Upravit: ' + COLS[c].label}</a></div>` : '');
+const manageSet = () => (isAdmin() ? `<div class="ctl"><a class="btn sm primary" href="#/admin/settings">Upravit texty stránky</a></div>` : '');
+
+/* ---------- veřejné stránky ---------- */
+const excerpt = (t) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 170 ? t.slice(0, 167).replace(/\s\S*$/, '') + '…' : t; };
+const postsSorted = () => col('posts').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '') || a.sort - b.sort);
+const postCard = (p) => { const d = p.data; return `<a class="post" href="#/aktuality/${p.id}"><span class="in"><span class="d">${cz(d.date)}</span><span class="t">${esc(d.title)}</span><span class="m">${esc(excerpt(d.text))}</span><span class="more">Číst celé</span></span>${d.photos?.[0] ? `<img src="${safe(d.photos[0])}" alt="" loading="lazy">` : ''}</a>`; };
+const tel = (t) => (t ? `<a href="${telhref(t)}">${esc(t)}</a>` : '');
+
+function pHome() {
+  const posts = postsSorted().slice(0, 4);
+  const pr = col('partners').slice(0, 3);
+  return `<section class="hero"><div class="wrap"><div class="k">${esc(S('hero_kicker'))}</div><h1>${esc(S('hero_title'))}<br>${esc(S('hero_sub'))}</h1><p>${esc(S('hero_text'))}</p><a class="btn primary" href="#/kontakty">Kontaktujte nás</a>${manageSet()}</div></section>
+<div class="wrap pad stack"><h2 class="sec">Aktuality</h2><div class="row">${posts.map(postCard).join('')}</div><div><a class="btn" href="#/aktuality">Všechny aktuality</a></div>
+<h2 class="sec" style="margin-top:24px">${esc(S('partners_home_title'))}</h2><div class="row">${pr.map((p) => `<div class="card">${p.data.logo ? `<img class="logo" src="${safe(p.data.logo)}" alt="">` : ''}<b>${esc(p.data.title)}</b><span>${esc(String(p.data.text).split('\n')[0])}</span></div>`).join('')}</div>
+<div class="card red" style="max-width:820px">${S('mas_image') ? `<img class="logo" src="${safe(S('mas_image'))}" alt="">` : ''}<b>Hasič jako sport i kultura v obci</b><span>${esc(S('mas_text'))}</span></div></div>`;
+}
+function pPosts() {
+  const all = postsSorted();
+  const years = [...new Set(all.map((p) => (p.data.date || '').slice(0, 4)))].filter(Boolean).sort().reverse();
+  const y = state.year && years.includes(state.year) ? state.year : years[0];
+  const list = all.filter((p) => (p.data.date || '').startsWith(y));
+  return `<div class="wrap pad stack"><h1 class="big">Aktuality</h1>${manage('posts', '+ Přidat / upravit aktuality')}<div class="years">${years.map((v) => `<button data-year="${v}" class="${v === y ? 'on' : ''}">${v}</button>`).join('')}</div><div class="row">${list.map(postCard).join('')}</div></div>`;
+}
+function pPost(id) {
+  const p = DB.items.find((x) => String(x.id) === String(id) && x.collection === 'posts');
+  if (!p) return `<div class="wrap pad"><p>Příspěvek nebyl nalezen.</p><a class="btn" href="#/aktuality">Zpět na aktuality</a></div>`;
+  const d = p.data;
+  return `<div class="wrap pad stack" style="max-width:860px"><div><a class="btn" href="#/aktuality">Zpět na aktuality</a></div>
+<div class="stack" style="gap:8px"><span class="kick">${cz(d.date)}</span><h1 style="font-size:56px;font-weight:700">${esc(d.title)}</h1></div>
+${isAdmin() ? `<div class="ctl"><button class="btn sm primary" data-edit="posts:${p.id}">Upravit</button><button class="btn sm danger" data-del="${p.id}">Smazat</button></div>` : ''}
+${d.text ? `<div class="prose">${esc(d.text)}</div>` : ''}
+<div class="photos">${(d.photos || []).map((u) => `<img src="${safe(u)}" alt="${esc(d.title)}" loading="lazy">`).join('')}</div>
+${d.album ? `<div><a href="${safe(d.album)}" rel="noopener" target="_blank"><b>Fotoalbum</b></a></div>` : ''}
+<div class="stack" style="gap:8px">${(d.videos || []).map((v) => `<a href="${safe(v.u)}" rel="noopener" target="_blank"><b>▶ Video: ${esc(v.t)}</b></a>`).join('')}</div></div>`;
+}
+function pSbor() {
+  const sec = (t, x) => `<div class="card red"><h3 class="sub">${t}</h3><span>${x}</span></div>`;
+  const jed = col('jednotka');
+  return `<div class="wrap pad stack"><h1 class="big">O sboru</h1>${manageSet()}
+<div class="row">${sec('Jednotka', `${esc(S('sbor_jednotka'))}${jed.length ? `<br><br>Složení: ${jed.map((j) => `${esc(j.data.role)} ${esc(j.data.name)}`).join(', ')}.` : ''}`)}${sec('Mladí hasiči', esc(S('sbor_mladi')))}${sec('Dospělí', esc(S('sbor_dospeli')))}${sec('Pohár starosty', esc(S('sbor_pohar')))}</div>
+<div class="row" style="align-items:flex-start">${S('home_banner_image') ? `<img src="${safe(S('home_banner_image'))}" alt="Mladí hasiči" style="max-width:100%;height:auto;max-height:420px;object-fit:contain">` : ''}<div class="stack" style="flex:1 1 320px;gap:12px"><h2 class="sec">Naši mladí hasiči</h2><div class="prose">${esc(S('sbor_mladi_text'))}</div></div></div>
+<h2 class="sec">Výkonný výbor</h2>${manage('vybor')}<div class="row">${col('vybor').map((x) => `<div class="card" style="flex:1 1 260px"><span class="kick">${esc(x.data.role)}</span><b>${esc(x.data.name)}</b></div>`).join('')}</div>
+<h2 class="sec">Členská základna</h2><div class="prose">${esc(S('clenska_zakladna'))}</div>
+<h2 class="sec">Akce v průběhu roku</h2>${manage('akce')}<ul>${col('akce').map((x) => `<li>${esc(x.data.text)}</li>`).join('')}</ul>
+<h2 class="sec">Historie sboru</h2>${manage('historie')}<div>${col('historie').map((x) => `<div class="hist"><b>${esc(x.data.year)}</b><span>${esc(x.data.text)}</span></div>`).join('')}</div></div>`;
+}
+function pTech() {
+  const v = col('vozidla'), h = col('vozidla_historie');
+  return `<div class="wrap pad stack"><h1 class="big">Technika</h1><p style="margin:0;max-width:700px">${esc(S('technika_intro'))}</p>${manage('vozidla')}${manage('vozidla_historie')}
+<div class="row" style="align-items:flex-start">${v.map((x) => `<div class="card red" style="flex:1 1 440px"><span class="kick">${esc(x.data.kicker)}</span><h2 class="sub">${esc(x.data.title)}</h2><span>${esc(x.data.subtitle)}</span><div>${lines(x.data.specs).map((l) => { const [a, ...b] = l.split('|'); return `<div class="spec"><b>${esc(a.trim())}</b><span>${esc(b.join('|').trim())}</span></div>`; }).join('')}</div></div>`).join('')}</div>
+<h2 class="sec">Vozidla v historii sboru</h2><ul>${h.map((x) => `<li>${esc(x.data.text)}</li>`).join('')}</ul></div>`;
+}
+function pFoto() {
+  return `<div class="wrap pad stack"><h1 class="big">Fotogalerie</h1><p style="margin:0;max-width:700px">${esc(S('foto_intro'))}</p>
+<h2 class="sec">Plakáty akcí</h2>${manage('posters')}<div class="row" style="align-items:flex-start">${col('posters').map((x) => `<div class="card" style="background:#fff"><img src="${safe(x.data.image)}" alt="${esc(x.data.title)}" style="width:100%;height:auto" loading="lazy"><b>${esc(x.data.title)}</b></div>`).join('')}</div>
+<h2 class="sec">Fotoalba</h2>${manage('albums')}<div class="row">${col('albums').map((x) => `<a class="lnk" href="${safe(x.data.url)}" target="_blank" rel="noopener"><b>${esc(x.data.date)}</b><span>${esc(x.data.title)}</span></a>`).join('')}</div></div>`;
+}
+function table(d) {
+  const head = cells(d.columns), rows = lines(d.rows).map(cells);
+  const pohar = d.kind === 'pohar';
+  const al = (i) => (pohar && i >= 2 ? 'r' : '');
+  return `<div class="tbl ${pohar ? '' : 'red'}"><table><thead><tr>${head.map((c, i) => `<th class="${al(i)}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, i) => `<td class="${al(i)}">${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function pSoutez() {
+  const all = col('vysledky').map((x) => x.data);
+  const grp = (kind) => { const m = new Map(); all.filter((d) => d.kind === kind).forEach((d) => { if (!m.has(d.year)) m.set(d.year, []); m.get(d.year).push(d); }); return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])); };
+  const blk = (kind, title) => `<h2 class="sec" style="color:var(--red);margin-top:16px">${title}</h2>` + grp(kind).map(([y, ds]) => `<section class="stack" style="gap:16px"><h3 class="sub" style="font-size:36px">${kind === 'pohar' ? 'Pohár starosty obce' : 'Mladí hasiči'} ${esc(y)}</h3>${ds.map((d) => `<div class="stack" style="gap:8px">${kind === 'pohar' ? `<div class="kick">${esc(d.category)}</div>` : ''}${table(d)}</div>`).join('')}</section>`).join('');
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Naše soutěž</h1><div style="max-width:760px">${esc(S('soutez_intro'))}</div>${manage('vysledky')}${blk('pohar', 'O pohár starosty obce')}${blk('mladi', 'Mladí hasiči – výsledky soutěží')}</div>`;
+}
+function pPartners() {
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Partneři</h1>${manage('partners')}<div class="stack" style="max-width:900px">${col('partners').map((x) => `<div class="card">${x.data.logo ? `<img class="logo" src="${safe(x.data.logo)}" alt="">` : ''}<h3 class="sub">${esc(x.data.title)}</h3><div class="prose" style="font-size:17px">${esc(x.data.text)}</div></div>`).join('')}</div></div>`;
+}
+function pSponsors() {
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Sponzoři</h1>${manage('sponsors')}<div class="row">${col('sponsors').map((x) => `<div class="card red" style="flex:1 1 260px">${x.data.logo ? `<img class="logo" src="${safe(x.data.logo)}" alt="">` : ''}<b>${esc(x.data.name)}</b>${x.data.url ? `<a href="${safe(x.data.url)}" target="_blank" rel="noopener">${esc(String(x.data.url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}</div>`).join('')}</div></div>`;
+}
+function pLinks() {
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Odkazy</h1>${manage('links')}<div class="row">${col('links').map((x) => `<a class="lnk" href="${safe(x.data.url)}" target="_blank" rel="noopener"><span>${esc(x.data.title)} ↗</span></a>`).join('')}</div></div>`;
+}
+function pContact() {
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Kontakty</h1>${manage('kontakty')}${manageSet()}
+<div class="row">${col('kontakty').map((x) => `<div class="card red" style="flex:1 1 260px"><span class="kick">${esc(x.data.role)}</span><b>${esc(x.data.name)}</b>${tel(x.data.phone)}</div>`).join('')}
+<div class="card red" style="flex:1 1 260px"><span class="kick">Adresa sboru</span><span>${esc(S('kontakt_adresa'))}</span></div>
+<div class="card red" style="flex:1 1 260px"><span class="kick">IČO a právní forma</span><span>${esc(S('kontakt_ico'))}</span></div>
+<div class="card red" style="flex:1 1 260px"><span class="kick">E-mail sboru</span><a href="mailto:${esc(S('kontakt_email'))}"><b>${esc(S('kontakt_email'))}</b></a></div></div>
+<h2 class="sec">Obec Krásná</h2>${manage('obec')}<div class="row">${col('obec').map((x) => `<div class="card" style="flex:1 1 320px"><h3 class="sub" style="font-size:26px">${esc(x.data.title)}</h3><span>${esc(x.data.text)}</span></div>`).join('')}</div>
+<div class="card" style="max-width:640px"><h3 class="sub" style="font-size:26px">Obecní úřad</h3><span>${esc(S('ou_adresa'))}<br>${esc(S('ou_hodiny'))}<br>E-mail: <a href="mailto:${esc(S('ou_email'))}">${esc(S('ou_email'))}</a></span><span>${lines(String(S('ou_tel')).replace(/,\s*/g, '\n')).map(tel).join(' a ')}</span><a href="${safe(S('ou_web'))}" target="_blank" rel="noopener">${esc(String(S('ou_web')).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div>`;
+}
+
+/* ---------- administrace ---------- */
+function loginView() {
+  if (DEMO) return `<div class="wrap pad stack"><h1 class="big">Správa webu</h1><div class="msg">Web běží v ukázkovém režimu. Pro přihlášení vyplňte <code>js/config.js</code> údaji ze Supabase (postup je v souboru README.md).</div></div>`;
+  return `<div class="wrap pad stack" style="max-width:520px"><h1 class="big" style="font-size:56px">Přihlášení</h1><form id="lf" class="stack" style="gap:16px"><div class="fld"><label for="em">E-mail</label><input id="em" type="email" required autocomplete="username"></div><div class="fld"><label for="pw">Heslo</label><input id="pw" type="password" required autocomplete="current-password"></div><div id="lerr"></div><button class="btn primary" type="submit">Přihlásit se</button></form></div>`;
+}
+function adminHome() {
+  return `<div class="wrap pad stack"><h1 class="big">Správa obsahu</h1><p style="margin:0;max-width:700px">Vyberte, co chcete upravit. Změny se na webu objeví hned po uložení.</p>
+<div class="row"><a class="card red" style="text-decoration:none;color:inherit" href="#/admin/settings"><h3 class="sub" style="font-size:26px">Texty webu</h3><span>Úvod, o sboru, kontakty, patička</span></a>${Object.entries(COLS).map(([k, c]) => `<a class="card" style="text-decoration:none;color:inherit" href="#/admin/${k}"><h3 class="sub" style="font-size:26px">${c.label}</h3><span>${col(k).length} položek</span></a>`).join('')}</div></div>`;
+}
+function adminList(c) {
+  const cfg = COLS[c];
+  let items = col(c);
+  if (cfg.byDate) items = postsSorted();
+  return `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">${cfg.label}</h1><div><button class="btn primary" data-new="${c}">+ Přidat ${cfg.one}</button></div>
+<div class="list">${items.map((x, i) => `<div class="it"><div class="nm"><b>${esc(cfg.name(x.data))}</b>${cfg.sub ? `<small>${esc(cfg.sub(x.data))}</small>` : ''}</div><div class="ctl" style="margin:0">${cfg.byDate ? '' : `<button class="btn sm" data-mv="${x.id}:-1" ${i === 0 ? 'disabled' : ''} aria-label="Posunout nahoru">↑</button><button class="btn sm" data-mv="${x.id}:1" ${i === items.length - 1 ? 'disabled' : ''} aria-label="Posunout dolů">↓</button>`}<button class="btn sm" data-edit="${c}:${x.id}">Upravit</button><button class="btn sm danger" data-del="${x.id}">Smazat</button></div></div>`).join('')}</div></div>`;
+}
+function adminSettings() {
+  return `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">Texty webu</h1><form id="sf" class="stack" style="gap:16px">${SETTINGS.map(([g, ks]) => `<h2 class="sub" style="margin-top:16px">${g}</h2>${ks.map(([k, l, t]) => t === 'img' ? `<div class="fld"><label>${l}</label><div class="thumbs" data-img="${k}">${S(k) ? `<div><img src="${safe(S(k))}" alt=""></div>` : ''}</div><input type="file" accept="image/*" data-up="${k}"><input type="hidden" name="${k}" value="${esc(S(k))}"></div>` : `<div class="fld"><label for="s_${k}">${l}</label>${t ? `<textarea id="s_${k}" name="${k}">${esc(S(k))}</textarea>` : `<input id="s_${k}" name="${k}" value="${esc(S(k))}">`}</div>`).join('')}`).join('')}<div id="serr"></div><div><button class="btn primary" type="submit">Uložit</button></div></form></div>`;
+}
+
+/* ---- formulář položky ---- */
+async function shrink(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400000) return file;
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.86));
+  return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+async function upload(file) {
+  const f = await shrink(file);
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${f.name.normalize('NFD').replace(/[^\w.-]+/g, '_')}`;
+  const { error } = await sb.storage.from(BUCKET).upload(name, f, { contentType: f.type, upsert: false });
+  if (error) throw new Error(error.message);
+  return sb.storage.from(BUCKET).getPublicUrl(name).data.publicUrl;
+}
+function openForm(c, id) {
+  const cfg = COLS[c];
+  const cur = id ? JSON.parse(JSON.stringify(DB.items.find((x) => String(x.id) === String(id)).data)) : {};
+  cfg.f.forEach((f) => { if (cur[f.k] == null) cur[f.k] = f.t === 'images' ? [] : f.t === 'videos' ? [] : f.t === 'date' ? new Date().toISOString().slice(0, 10) : (f.t === 'select' ? f.o[0][0] : ''); });
+  const dlg = $('#dlg');
+  const draw = () => {
+    dlg.innerHTML = `<form class="dlg" id="ff"><h2 class="sub">${id ? 'Upravit' : 'Přidat'}: ${esc(cfg.label)}</h2>${cfg.f.map((f) => {
+      const v = cur[f.k], nm = `f_${f.k}`, h = f.h ? `<div class="hint">${esc(f.h)}</div>` : '';
+      if (f.t === 'textarea') return `<div class="fld"><label for="${nm}">${f.l}</label><textarea id="${nm}" data-k="${f.k}" style="min-height:${f.k === 'text' ? 220 : 120}px">${esc(v)}</textarea>${h}</div>`;
+      if (f.t === 'select') return `<div class="fld"><label for="${nm}">${f.l}</label><select id="${nm}" data-k="${f.k}">${f.o.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select></div>`;
+      if (f.t === 'image') return `<div class="fld"><label>${f.l}</label><div class="thumbs">${v ? `<div><img src="${safe(v)}" alt=""><button type="button" data-rm="${f.k}:0" aria-label="Odebrat">×</button></div>` : ''}</div><input type="file" accept="image/*" data-up="${f.k}"></div>`;
+      if (f.t === 'images') return `<div class="fld"><label>${f.l}</label><div class="thumbs">${v.map((u, i) => `<div><img src="${safe(u)}" alt=""><button type="button" data-rm="${f.k}:${i}" aria-label="Odebrat">×</button></div>`).join('')}</div><input type="file" accept="image/*" multiple data-up="${f.k}">${h}</div>`;
+      if (f.t === 'videos') return `<div class="fld"><label for="${nm}">${f.l}</label><textarea id="${nm}" data-k="${f.k}" data-vid="1">${esc(v.map((x) => `${x.t} | ${x.u}`).join('\n'))}</textarea>${h}</div>`;
+      return `<div class="fld"><label for="${nm}">${f.l}</label><input id="${nm}" data-k="${f.k}" type="${f.t === 'date' ? 'date' : f.t === 'url' ? 'url' : 'text'}" value="${esc(v)}">${h}</div>`;
+    }).join('')}<div id="ferr"></div><div class="ctl"><button class="btn primary" type="submit">Uložit</button><button class="btn" type="button" id="fc">Zrušit</button></div></form>`;
+    $('#fc').onclick = () => dlg.close();
+    dlg.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { collect(); const [k, i] = b.dataset.rm.split(':'); if (Array.isArray(cur[k])) cur[k].splice(+i, 1); else cur[k] = ''; draw(); }));
+    dlg.querySelectorAll('[data-up]').forEach((inp) => (inp.onchange = async () => {
+      collect(); $('#ferr').innerHTML = '<div class="msg">Nahrávám obrázky…</div>';
+      try { for (const file of inp.files) { const u = await upload(file); const k = inp.dataset.up; if (Array.isArray(cur[k])) cur[k].push(u); else cur[k] = u; } draw(); } catch (e) { $('#ferr').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    }));
+    $('#ff').onsubmit = async (e) => {
+      e.preventDefault(); collect();
+      try {
+        if (id) { const { error } = await sb.from('items').update({ data: cur }).eq('id', id); if (error) throw error; }
+        else { const mx = Math.max(-1, ...col(c).map((x) => x.sort)); const { error } = await sb.from('items').insert({ collection: c, sort: mx + 1, data: cur }); if (error) throw error; }
+        dlg.close(); await refresh();
+      } catch (er) { $('#ferr').innerHTML = `<div class="msg err">Uložení se nepovedlo: ${esc(er.message)}</div>`; }
+    };
+  };
+  const collect = () => dlg.querySelectorAll('[data-k]').forEach((el) => {
+    if (el.dataset.vid) cur[el.dataset.k] = lines(el.value).map((l) => { const i = l.indexOf('|'); return i < 0 ? { t: 'Video', u: l } : { t: l.slice(0, i).trim(), u: l.slice(i + 1).trim() }; });
+    else cur[el.dataset.k] = el.value;
+  });
+  draw(); dlg.showModal();
+}
+async function refresh() { await load(); render(); }
+async function move(id, dir) {
+  const it = DB.items.find((x) => String(x.id) === String(id));
+  const list = col(it.collection); const i = list.findIndex((x) => x.id === it.id); const o = list[i + dir]; if (!o) return;
+  const a = it.sort, b = o.sort;
+  await sb.from('items').update({ sort: b }).eq('id', it.id); await sb.from('items').update({ sort: a }).eq('id', o.id);
+  await refresh();
+}
+async function del(id) {
+  const it = DB.items.find((x) => String(x.id) === String(id));
+  if (!confirm(`Opravdu smazat „${COLS[it.collection].name(it.data)}“? Nejde to vrátit.`)) return;
+  const { error } = await sb.from('items').delete().eq('id', id);
+  if (error) { alert('Smazání se nepovedlo: ' + error.message); return; }
+  if (location.hash.startsWith('#/aktuality/')) location.hash = '#/aktuality'; await refresh();
+}
+
+/* ---------- vykreslení ---------- */
+const state = { year: null };
+function render() {
+  chrome();
+  const r = route(); const app = $('#app');
+  const adm = r.parts[0] === 'admin';
+  let html;
+  try {
+    if (adm) {
+      if (!isAdmin()) html = loginView();
+      else if (!r.parts[1]) html = adminHome();
+      else if (r.parts[1] === 'settings') html = adminSettings();
+      else if (COLS[r.parts[1]]) html = adminList(r.parts[1]);
+      else html = adminHome();
+    } else {
+      const m = { '/': pHome, '/aktuality': r.parts[1] ? () => pPost(r.parts[1]) : pPosts, '/sbor': pSbor, '/technika': pTech, '/fotogalerie': pFoto, '/soutez': pSoutez, '/partneri': pPartners, '/sponzori': pSponsors, '/odkazy': pLinks, '/kontakty': pContact };
+      html = (m[r.path] || pHome)();
+    }
+  } catch (e) { html = `<div class="wrap pad"><div class="msg err">Chyba při zobrazení: ${esc(e.message)}</div></div>`; console.error(e); }
+  app.innerHTML = html;
+  document.title = 'SDH Krásná';
+  bind();
+}
+function bind() {
+  document.querySelectorAll('[data-year]').forEach((b) => (b.onclick = () => { state.year = b.dataset.year; render(); }));
+  document.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => openForm(b.dataset.new)));
+  document.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => { const [c, id] = b.dataset.edit.split(':'); openForm(c, id); }));
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => del(b.dataset.del)));
+  document.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => { const [id, d] = b.dataset.mv.split(':'); move(id, +d); }));
+  const lf = $('#lf');
+  if (lf) lf.onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $('#em').value, password: $('#pw').value }); if (error) $('#lerr').innerHTML = `<div class="msg err">Přihlášení se nepovedlo: špatný e-mail nebo heslo.</div>`; };
+  const sf = $('#sf');
+  if (sf) {
+    sf.querySelectorAll('[data-up]').forEach((inp) => (inp.onchange = async () => { try { const u = await upload(inp.files[0]); sf.querySelector(`[name="${inp.dataset.up}"]`).value = u; $(`[data-img="${inp.dataset.up}"]`).innerHTML = `<div><img src="${safe(u)}" alt=""></div>`; } catch (e) { $('#serr').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }));
+    sf.onsubmit = async (e) => {
+      e.preventDefault();
+      const rows = [...sf.querySelectorAll('[name]')].map((el) => ({ key: el.name, value: el.value }));
+      const { error } = await sb.from('settings').upsert(rows);
+      $('#serr').innerHTML = error ? `<div class="msg err">Uložení se nepovedlo: ${esc(error.message)}</div>` : `<div class="msg">Uloženo.</div>`;
+      if (!error) { rows.forEach((x) => (DB.settings[x.key] = x.value)); chrome(); }
+    };
+  }
+}
+
+/* ---------- start ---------- */
+$('#burger').onclick = () => { const n = $('#nav'); const o = n.classList.toggle('open'); $('#burger').setAttribute('aria-expanded', o); };
+window.addEventListener('hashchange', () => { $('#nav').classList.remove('open'); render(); window.scrollTo(0, 0); });
+(async () => {
+  try {
+    if (!DEMO) {
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+      sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      session = (await sb.auth.getSession()).data.session;
+      sb.auth.onAuthStateChange((_e, s) => { const was = !!session; session = s; if (was !== !!s) { if (s && route().parts[0] === 'admin' && !route().parts[1]) { /* zůstane na přehledu */ } render(); } });
+    }
+    await load();
+    render();
+  } catch (e) {
+    $('#app').innerHTML = `<div class="wrap pad"><div class="msg err">Web se nepodařilo načíst: ${esc(e.message)}</div></div>`;
+  }
+})();
