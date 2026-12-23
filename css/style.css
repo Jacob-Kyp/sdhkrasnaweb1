@@ -98,3 +98,7 @@ dialog.lb[open]{display:flex;align-items:center;justify-content:center}
 .lbx{top:12px;right:12px}.lbp{left:12px;top:50%;transform:translateY(-50%)}.lbn{right:12px;top:50%;transform:translateY(-50%)}
 input[type=search]{font:inherit}
 [hidden]{display:none!important}
+#upr-fab{position:fixed;right:16px;bottom:16px;z-index:50}
+.upr-btn{font:inherit;font-weight:700;background:var(--ink);color:#fff;border:2px solid #fff;padding:10px 16px;min-height:48px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#upr-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#E8A317;color:var(--ink);padding:12px 16px;display:flex;gap:16px;align-items:center;justify-content:center;font-weight:700}
+body.upr-txt #app *:hover,body.upr-txt .nav a:hover,body.upr-txt .foot *:hover{outline:2px dashed var(--red);outline-offset:1px;cursor:text}

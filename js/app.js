@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY, BUCKET } from './config.js';
+import * as Upr from './upravy.js';
 
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 let sb = null;
@@ -339,6 +340,7 @@ function render() {
   app.innerHTML = html;
   document.title = r.parts[0] === 'aktuality' && r.parts[1] ? (DB.items.find((x) => String(x.id) === String(r.parts[1]))?.data.title || 'SDH Krásná') + ' – SDH Krásná' : 'SDH Krásná';
   bind();
+  Upr.ui(); Upr.apply();
 }
 function bind() {
   document.querySelectorAll('[data-year]').forEach((b) => (b.onclick = () => { state.year = b.dataset.year; render(); }));
@@ -360,7 +362,7 @@ function bind() {
       const rows = [...sf.querySelectorAll('[name]')].map((el) => ({ key: el.name, value: el.value }));
       const { error } = await sb.from('settings').upsert(rows);
       $('#serr').innerHTML = error ? `<div class="msg err">Uložení se nepovedlo: ${esc(error.message)}</div>` : `<div class="msg">Uloženo.</div>`;
-      if (!error) { rows.forEach((x) => (DB.settings[x.key] = x.value)); chrome(); }
+      if (!error) { rows.forEach((x) => (DB.settings[x.key] = x.value)); chrome(); Upr.apply(); }
     };
   }
 }
@@ -368,6 +370,7 @@ function bind() {
 /* ---------- start ---------- */
 $('#burger').onclick = () => { const n = $('#nav'); const o = n.classList.toggle('open'); $('#burger').setAttribute('aria-expanded', o); };
 window.addEventListener('hashchange', () => { $('#nav').classList.remove('open'); render(); window.scrollTo(0, 0); });
+Upr.init({ isAdmin, esc, getRaw: () => DB.settings.texty, save: async (m) => { const v = JSON.stringify(m); const { error } = await sb.from('settings').upsert({ key: 'texty', value: v }); if (error) throw error; DB.settings.texty = v; } });
 (async () => {
   try {
     if (!DEMO) {

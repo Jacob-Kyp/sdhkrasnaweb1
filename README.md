@@ -31,6 +31,7 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 - **Nábor a dokumenty** (`/#/nabor`): texty upravíte v *Texty webu → Nábor*, soubory ke stažení (PDF…) nahrajete v *Dokumenty ke stažení*.
 - **Koncepty:** u aktuality zvolte Stav „Koncept“, návštěvníci ji neuvidí, dokud ji nezveřejníte.
 - Fotky se zvětšují kliknutím, v aktualitách je vyhledávání.
+- **Úprava libovolného textu:** po přihlášení je vpravo dole tlačítko 🛠️ Upravit texty. Ťuknete na jakýkoli text na stránce a přepíšete ho. Změna platí všude, kde je přesně stejný text. Uloženo v tabulce settings (klíč `texty`).
 - Nové sbírky nevyžadují žádnou změnu databáze.
 
 ## Poznámky
