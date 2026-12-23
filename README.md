@@ -25,6 +25,14 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 - Původní obrázky jsou ve složce `media/` a jsou součástí repozitáře.
 - Bez vyplněného `config.js` běží web v ukázkovém režimu (čte `data/seed.json`, nejde upravovat).
 
+## Novinky ve správě
+- **Kalendář akcí** (`/#/akce`): přidejte akci s datem, nejbližší se ukazují na úvodní stránce, proběhlé přejdou do archivu.
+- **Výjezdy jednotky** (`/#/vyjezdy`): záznamy se řadí po letech s počtem výjezdů.
+- **Nábor a dokumenty** (`/#/nabor`): texty upravíte v *Texty webu → Nábor*, soubory ke stažení (PDF…) nahrajete v *Dokumenty ke stažení*.
+- **Koncepty:** u aktuality zvolte Stav „Koncept“, návštěvníci ji neuvidí, dokud ji nezveřejníte.
+- Fotky se zvětšují kliknutím, v aktualitách je vyhledávání.
+- Nové sbírky nevyžadují žádnou změnu databáze.
+
 ## Poznámky
 - Texty „Ve sboru od“ u vozidla Avia a telefon Ivany Fiedorové zatím chybí – doplníte ve správě.
 - Zálohu dat uděláte v Supabase (Table editor → Export).
