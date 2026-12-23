@@ -385,7 +385,8 @@ function bind() {
 
 /* ---------- start ---------- */
 $('#burger').onclick = () => { const n = $('#nav'); const o = n.classList.toggle('open'); $('#burger').setAttribute('aria-expanded', o); };
-window.addEventListener('hashchange', () => { $('#nav').classList.remove('open'); render(); window.scrollTo(0, 0); });
+const track = () => { try { if (!isAdmin()) window.va?.('event', { name: 'Stránka', data: { page: route().h.slice(0, 60) } }); } catch { /* nic */ } };
+window.addEventListener('hashchange', () => { $('#nav').classList.remove('open'); render(); window.scrollTo(0, 0); track(); });
 Upr.init({ isAdmin, esc, getRaw: () => DB.settings.texty, save: async (m) => { const v = JSON.stringify(m); const { error } = await sb.from('settings').upsert({ key: 'texty', value: v }); if (error) throw error; DB.settings.texty = v; } });
 (async () => {
   try {
