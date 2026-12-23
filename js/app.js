@@ -32,6 +32,7 @@ const F = {
   date: (k, l, h) => ({ k, l, t: 'date', h }),
   vids: (k, l, h) => ({ k, l, t: 'videos', h }),
   sel: (k, l, o) => ({ k, l, t: 'select', o }),
+  post: (k, l, h) => ({ k, l, t: 'post', h }),
   file: (k, l, h) => ({ k, l, t: 'file', h }),
 };
 const COLS = {
@@ -41,11 +42,11 @@ const COLS = {
   docs: { label: 'Dokumenty ke stažení', one: 'dokument', f: [F.text('title', 'Název dokumentu'), F.file('file', 'Soubor (PDF, Word…)'), F.text('note', 'Poznámka (nepovinné)')], name: (d) => d.title, sub: (d) => d.note },
   albums: { label: 'Fotogalerie – alba', one: 'album', f: [F.text('date', 'Datum nebo rok'), F.text('title', 'Název'), F.url('url', 'Odkaz na album')], name: (d) => d.title, sub: (d) => d.date },
   posters: { label: 'Fotogalerie – plakáty', one: 'plakát', f: [F.img('image', 'Plakát'), F.text('title', 'Popis pod plakátem')], name: (d) => d.title },
-  vybor: { label: 'Výkonný výbor', one: 'člena', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno')], name: (d) => d.name, sub: (d) => d.role },
+  vybor: { label: 'Výkonný výbor', one: 'člena', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno'), F.text('group', 'Skupina (nepovinné)', 'Podle ní se členové rozbalují do kolonek. Když nevyplníte, zařadí se podle funkce.')], name: (d) => d.name, sub: (d) => d.role },
   jednotka: { label: 'Zásahová jednotka', one: 'člena', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno')], name: (d) => d.name, sub: (d) => d.role },
   kontakty: { label: 'Kontakty sboru', one: 'kontakt', f: [F.text('role', 'Funkce'), F.text('name', 'Jméno'), F.text('phone', 'Telefon (nepovinné)')], name: (d) => d.name, sub: (d) => d.role },
-  historie: { label: 'Historie sboru', one: 'záznam', f: [F.text('year', 'Rok'), F.area('text', 'Text')], name: (d) => d.year, sub: (d) => d.text.slice(0, 80) },
-  akce: { label: 'Akce v průběhu roku', one: 'akci', f: [F.text('text', 'Akce')], name: (d) => d.text },
+  historie: { label: 'Historie sboru', one: 'záznam', f: [F.text('year', 'Rok'), F.area('text', 'Text'), F.img('image', 'Fotka (nepovinné)')], name: (d) => d.year, sub: (d) => d.text.slice(0, 80) },
+  akce: { label: 'Akce v průběhu roku', one: 'akci', f: [F.text('text', 'Akce'), F.post('post', 'Aktualita k akci', 'Kam se přejde po kliknutí. Když nevyberete, web najde nejnovější aktualitu podle názvu akce.')], name: (d) => d.text },
   vozidla: { label: 'Technika – vozidla', one: 'vozidlo', f: [F.text('kicker', 'Druh'), F.text('title', 'Název'), F.text('subtitle', 'Podtitulek'), F.area('specs', 'Parametry', 'Jeden na řádek: Název | Hodnota')], name: (d) => d.title },
   vozidla_historie: { label: 'Technika – vozidla v historii', one: 'vozidlo', f: [F.text('text', 'Vozidlo')], name: (d) => d.text },
   vysledky: { label: 'Soutěž – výsledky', one: 'tabulku', f: [F.sel('kind', 'Druh', [['pohar', 'O pohár starosty obce'], ['mladi', 'Mladí hasiči (přehled soutěží)']]), F.text('year', 'Rok'), F.text('category', 'Kategorie (např. Mladší žáci)'), F.text('columns', 'Záhlaví sloupců', 'Odděl svislou čarou: Pořadí | Družstvo | LP | PP'), F.area('rows', 'Řádky tabulky', 'Jeden řádek na jednu řadu tabulky, buňky odděl svislou čarou |')], name: (d) => `${d.year} – ${d.category}`, sub: (d) => (d.kind === 'pohar' ? 'Pohár starosty obce' : 'Mladí hasiči') },
@@ -161,16 +162,30 @@ function pNabor() {
 <h2 class="sec">Dokumenty ke stažení</h2>${manage('docs')}
 ${col('docs').length ? `<div class="row">${col('docs').map((x) => `<a class="lnk" href="${safe(x.data.file)}" target="_blank" rel="noopener"><span>${esc(x.data.title)} ↓</span>${x.data.note ? `<b style="font-weight:400">${esc(x.data.note)}</b>` : ''}</a>`).join('')}</div>` : '<p>Zatím tu nejsou žádné dokumenty.</p>'}</div>`;
 }
+const grpOf = (d) => d.group?.trim() || (/starosta|jednatel|předsed/i.test(d.role) ? 'Vedení sboru' : /člen výboru/i.test(d.role) ? 'Členové výboru' : /revizor/i.test(d.role) ? 'Revizní komise' : 'Funkcionáři');
+const cnt = (n) => (n === 1 ? '1 člen' : n >= 2 && n <= 4 ? n + ' členové' : n + ' členů');
+function vyborHtml() {
+  const g = new Map();
+  col('vybor').forEach((x) => { const k = grpOf(x.data); if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
+  return [...g.entries()].map(([k, l], i) => `<details class="acc" ${i === 0 ? 'open' : ''}><summary><span>${esc(k)}</span><small>${cnt(l.length)}</small></summary><div class="row">${l.map((x) => `<div class="card" style="flex:1 1 260px"><span class="kick">${esc(x.data.role)}</span><b>${esc(x.data.name)}</b></div>`).join('')}</div></details>`).join('');
+}
+function akceLink(x) {
+  const d = x.data;
+  let id = d.post && DB.items.find((p) => String(p.id) === String(d.post) && p.collection === 'posts' && (isAdmin() || p.data.status !== 'draft'))?.id;
+  if (!id) { const k = plain(String(d.text).replace(/\s*\(.*?\)/g, '').trim()); if (k) { const m = postsSorted().filter((p) => plain(p.data.title + ' ' + p.data.text).includes(k)); if (m.length) id = m[0].id; } }
+  return id ? `<a href="#/aktuality/${id}">${esc(d.text)}</a>` : esc(d.text);
+}
+const timeline = () => `<ol class="tl">${col('historie').map((x) => `<li><span class="tl-y">${esc(x.data.year)}</span><div class="tl-b"><span>${esc(x.data.text)}</span>${x.data.image ? `<img data-lb="${safe(x.data.image)}" tabindex="0" src="${safe(x.data.image)}" alt="${esc(x.data.year)}" loading="lazy">` : ''}</div></li>`).join('')}</ol>`;
 function pSbor() {
   const sec = (t, x) => `<div class="card red"><h3 class="sub">${t}</h3><span>${x}</span></div>`;
   const jed = col('jednotka');
   return `<div class="wrap pad stack"><h1 class="big">O sboru</h1>${manageSet()}
 <div class="row">${sec('Jednotka', `${esc(S('sbor_jednotka'))}${jed.length ? `<br><br>Složení: ${jed.map((j) => `${esc(j.data.role)} ${esc(j.data.name)}`).join(', ')}.` : ''}`)}${sec('Mladí hasiči', esc(S('sbor_mladi')))}${sec('Dospělí', esc(S('sbor_dospeli')))}${sec('Pohár starosty', esc(S('sbor_pohar')))}</div>
 <div class="row" style="align-items:flex-start">${S('home_banner_image') ? `<img src="${safe(S('home_banner_image'))}" alt="Mladí hasiči" style="max-width:100%;height:auto;max-height:420px;object-fit:contain">` : ''}<div class="stack" style="flex:1 1 320px;gap:12px"><h2 class="sec">Naši mladí hasiči</h2><div class="prose">${esc(S('sbor_mladi_text'))}</div></div></div>
-<h2 class="sec">Výkonný výbor</h2>${manage('vybor')}<div class="row">${col('vybor').map((x) => `<div class="card" style="flex:1 1 260px"><span class="kick">${esc(x.data.role)}</span><b>${esc(x.data.name)}</b></div>`).join('')}</div>
+<h2 class="sec">Výkonný výbor</h2>${manage('vybor')}<div class="stack" style="gap:12px">${vyborHtml()}</div>
 <h2 class="sec">Členská základna</h2><div class="prose">${esc(S('clenska_zakladna'))}</div>
-<h2 class="sec">Akce v průběhu roku</h2>${manage('akce')}<ul>${col('akce').map((x) => `<li>${esc(x.data.text)}</li>`).join('')}</ul>
-<h2 class="sec">Historie sboru</h2>${manage('historie')}<div>${col('historie').map((x) => `<div class="hist"><b>${esc(x.data.year)}</b><span>${esc(x.data.text)}</span></div>`).join('')}</div></div>`;
+<h2 class="sec">Akce v průběhu roku</h2>${manage('akce')}<ul class="akce">${col('akce').map((x) => `<li>${akceLink(x)}</li>`).join('')}</ul>
+<h2 class="sec">Časová osa sboru</h2>${manage('historie')}${timeline()}</div>`;
 }
 function pTech() {
   const v = col('vozidla'), h = col('vozidla_historie');
@@ -261,6 +276,7 @@ function openForm(c, id) {
       const v = cur[f.k], nm = `f_${f.k}`, h = f.h ? `<div class="hint">${esc(f.h)}</div>` : '';
       if (f.t === 'textarea') return `<div class="fld"><label for="${nm}">${f.l}</label><textarea id="${nm}" data-k="${f.k}" style="min-height:${f.k === 'text' ? 220 : 120}px">${esc(v)}</textarea>${h}</div>`;
       if (f.t === 'select') return `<div class="fld"><label for="${nm}">${f.l}</label><select id="${nm}" data-k="${f.k}">${f.o.map(([a, b]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${b}</option>`).join('')}</select></div>`;
+      if (f.t === 'post') return `<div class="fld"><label for="${nm}">${f.l}</label><select id="${nm}" data-k="${f.k}"><option value="">(automaticky podle názvu akce)</option>${[...DB.items.filter((p) => p.collection === 'posts')].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')).map((p) => `<option value="${p.id}" ${String(p.id) === String(v) ? 'selected' : ''}>${esc(cz(p.data.date) + ' – ' + p.data.title)}</option>`).join('')}</select>${h}</div>`;
       if (f.t === 'file') return `<div class="fld"><label>${f.l}</label>${v ? `<div><a href="${safe(v)}" target="_blank" rel="noopener">Nahraný soubor</a> <button type="button" class="btn sm danger" data-rm="${f.k}:0">Odebrat</button></div>` : ''}<input type="file" data-up="${f.k}">${h}</div>`;
       if (f.t === 'image') return `<div class="fld"><label>${f.l}</label><div class="thumbs">${v ? `<div><img src="${safe(v)}" alt=""><button type="button" data-rm="${f.k}:0" aria-label="Odebrat">×</button></div>` : ''}</div><input type="file" accept="image/*" data-up="${f.k}"></div>`;
       if (f.t === 'images') return `<div class="fld"><label>${f.l}</label><div class="thumbs">${v.map((u, i) => `<div><img src="${safe(u)}" alt=""><button type="button" data-rm="${f.k}:${i}" aria-label="Odebrat">×</button></div>`).join('')}</div><input type="file" accept="image/*" multiple data-up="${f.k}">${h}</div>`;
