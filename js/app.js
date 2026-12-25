@@ -99,7 +99,7 @@ const NAV = [['/', 'Úvod'], ['/aktuality', 'Aktuality'], ['/akce', 'Akce'], ['/
 const route = () => { const h = location.hash.replace(/^#/, '') || '/'; const p = h.split('/').filter(Boolean); return { path: '/' + (p[0] || ''), parts: p, h }; };
 function chrome() {
   const r = route();
-  const lk = ([p, l]) => `<a href="#${p}" class="${r.path === p || (p === '/' && r.h === '/') ? 'on' : ''}">${l}</a>`;
+  const lk = ([p, l]) => `<a href="#${p}" class="${r.path === p || (p === '/' && r.h === '/') ? 'on' : ''}"${r.path === p ? ' aria-current="page"' : ''}>${l}</a>`;
   const moreOn = NAV_MORE.some(([p]) => p === r.path);
   $('#nav').innerHTML = NAV.map(lk).join('') + `<div class="more"><button type="button" class="${moreOn ? 'on' : ''}" id="morebtn" aria-expanded="false" aria-haspopup="true">Více ▾</button><div class="more-menu" id="moremenu">${NAV_MORE.map(lk).join('')}</div></div>`;
   $('#morebtn').onclick = (e) => { e.stopPropagation(); const o = $('#moremenu').classList.toggle('open'); $('#morebtn').setAttribute('aria-expanded', o); };
@@ -151,7 +151,7 @@ function pPost(id) {
   if (!p || (p.data.status === 'draft' && !isAdmin())) return `<div class="wrap pad"><p>Příspěvek nebyl nalezen.</p><a class="btn" href="#/aktuality">Zpět na aktuality</a></div>`;
   const d = p.data;
   return `<div class="wrap pad stack" style="max-width:860px"><div><a class="btn" href="#/aktuality">Zpět na aktuality</a></div>
-<div class="stack" style="gap:8px"><span class="kick">${cz(d.date)}</span><h1 style="font-size:56px;font-weight:700">${esc(d.title)}</h1></div>
+<div class="stack" style="gap:8px"><span class="kick">${cz(d.date)}</span><h1 style="font-size:3.5rem;font-weight:700">${esc(d.title)}</h1></div>
 ${isAdmin() ? `<div class="ctl"><button class="btn sm primary" data-edit="posts:${p.id}">Upravit</button><button class="btn sm danger" data-del="${p.id}">Smazat</button></div>` : ''}
 ${d.text ? `<div class="prose">${esc(d.text)}</div>` : ''}
 <div class="photos">${(d.photos || []).map((u) => `<img data-lb="${safe(u)}" tabindex="0" src="${safe(u)}" alt="${esc(d.title)}" loading="lazy">`).join('')}</div>
@@ -159,26 +159,26 @@ ${d.album ? `<div><a href="${safe(d.album)}" rel="noopener" target="_blank"><b>F
 <div class="stack" style="gap:8px">${(d.videos || []).map((v) => `<a href="${safe(v.u)}" rel="noopener" target="_blank"><b>▶ Video: ${esc(v.t)}</b></a>`).join('')}</div></div>`;
 }
 const upcoming = () => col('events').filter((e) => (e.data.date || '') >= today()).sort((a, b) => (a.data.date || '').localeCompare(b.data.date || '') || String(a.data.time).localeCompare(String(b.data.time)));
-const eventCard = (e) => { const d = e.data; return `<div class="card red"><span class="kick">${cz(d.date)}${d.time ? ' · ' + esc(d.time) : ''}</span><h3 class="sub" style="font-size:26px">${esc(d.title)}</h3>${d.place ? `<b>${esc(d.place)}</b>` : ''}${d.text ? `<span style="white-space:pre-line">${esc(d.text)}</span>` : ''}${d.url ? `<a href="${safe(d.url)}" target="_blank" rel="noopener">Více informací</a>` : ''}</div>`; };
+const eventCard = (e) => { const d = e.data; return `<div class="card red"><span class="kick">${cz(d.date)}${d.time ? ' · ' + esc(d.time) : ''}</span><h3 class="sub" style="font-size:1.625rem">${esc(d.title)}</h3>${d.place ? `<b>${esc(d.place)}</b>` : ''}${d.text ? `<span style="white-space:pre-line">${esc(d.text)}</span>` : ''}${d.url ? `<a href="${safe(d.url)}" target="_blank" rel="noopener">Více informací</a>` : ''}</div>`; };
 function pEvents() {
   const up = upcoming();
   const past = col('events').filter((e) => (e.data.date || '') < today()).sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')).slice(0, 12);
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Akce</h1>${manage('events')}
 ${up.length ? `<div class="row">${up.map(eventCard).join('')}</div>` : '<p>Zatím nejsou naplánované žádné akce.</p>'}
-${past.length ? `<h2 class="sec">Proběhlé akce</h2><div>${past.map((e) => `<div class="hist"><b style="font-size:22px">${cz(e.data.date)}</b><span>${esc(e.data.title)}${e.data.place ? ', ' + esc(e.data.place) : ''}</span></div>`).join('')}</div>` : ''}</div>`;
+${past.length ? `<h2 class="sec">Proběhlé akce</h2><div>${past.map((e) => `<div class="hist"><b style="font-size:1.375rem">${cz(e.data.date)}</b><span>${esc(e.data.title)}${e.data.place ? ', ' + esc(e.data.place) : ''}</span></div>`).join('')}</div>` : ''}</div>`;
 }
 function pZasahy() {
   const all = col('zasahy').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || ''));
   const years = [...new Set(all.map((x) => (x.data.date || '').slice(0, 4)))].filter(Boolean);
   const n = (c) => (c === 1 ? '1 výjezd' : c >= 2 && c <= 4 ? c + ' výjezdy' : c + ' výjezdů');
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Výjezdy jednotky</h1>${manage('zasahy')}
-${years.length ? years.map((y) => { const list = all.filter((x) => (x.data.date || '').startsWith(y)); return `<section class="stack" style="gap:8px"><h2 class="sec">${y} <span class="kick" style="font-size:18px">${n(list.length)}</span></h2>${list.map((x) => `<div class="hist"><b style="font-size:22px">${cz(x.data.date)}</b><span><b>${esc(x.data.kind)}</b>${x.data.place ? ' – ' + esc(x.data.place) : ''}${x.data.text ? '<br>' + esc(x.data.text) : ''}</span></div>`).join('')}</section>`; }).join('') : '<p>Zatím tu nejsou žádné záznamy.</p>'}</div>`;
+${years.length ? years.map((y) => { const list = all.filter((x) => (x.data.date || '').startsWith(y)); return `<section class="stack" style="gap:8px"><h2 class="sec">${y} <span class="kick" style="font-size:1.125rem">${n(list.length)}</span></h2>${list.map((x) => `<div class="hist"><b style="font-size:1.375rem">${cz(x.data.date)}</b><span><b>${esc(x.data.kind)}</b>${x.data.place ? ' – ' + esc(x.data.place) : ''}${x.data.text ? '<br>' + esc(x.data.text) : ''}</span></div>`).join('')}</section>`; }).join('') : '<p>Zatím tu nejsou žádné záznamy.</p>'}</div>`;
 }
 function pNabor() {
   const phones = col('kontakty').filter((x) => x.data.phone);
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Přidej se k nám</h1>${manageSet()}<div class="prose">${esc(S('nabor_text'))}</div>
 <div class="row"><div class="card red"><h3 class="sub">Děti a mládež</h3><span>${esc(S('nabor_mladi'))}</span></div><div class="card red"><h3 class="sub">Dospělí</h3><span>${esc(S('nabor_dospeli'))}</span></div></div>
-<div class="card" style="max-width:640px"><h3 class="sub" style="font-size:26px">Ozvi se nám</h3><a href="mailto:${esc(S('kontakt_email'))}"><b>${esc(S('kontakt_email'))}</b></a>${phones.map((x) => `<span>${esc(x.data.role)} ${esc(x.data.name)}: ${tel(x.data.phone)}</span>`).join('')}</div>
+<div class="card" style="max-width:640px"><h3 class="sub" style="font-size:1.625rem">Ozvi se nám</h3><a href="mailto:${esc(S('kontakt_email'))}"><b>${esc(S('kontakt_email'))}</b></a>${phones.map((x) => `<span>${esc(x.data.role)} ${esc(x.data.name)}: ${tel(x.data.phone)}</span>`).join('')}</div>
 <h2 class="sec">Dokumenty ke stažení</h2>${manage('docs')}
 ${col('docs').length ? `<div class="row">${col('docs').map((x) => `<a class="lnk" href="${safe(x.data.file)}" target="_blank" rel="noopener"><span>${esc(x.data.title)} ↓</span>${x.data.note ? `<b style="font-weight:400">${esc(x.data.note)}</b>` : ''}</a>`).join('')}</div>` : '<p>Zatím tu nejsou žádné dokumenty.</p>'}</div>`;
 }
@@ -211,20 +211,20 @@ function pDotace() {
   const all = col('dotace').sort((a, b) => String(b.data.year).localeCompare(String(a.data.year)) || a.sort - b.sort);
   const years = [...new Set(all.map((x) => x.data.year))];
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Dotace a podpora</h1>${manageSet()}<div class="prose">${esc(S('dotace_intro'))}</div>${manage('dotace')}
-${years.length ? years.map((y) => `<section class="stack" style="gap:12px"><h2 class="sec">${esc(y)}</h2><div class="row">${all.filter((x) => x.data.year === y).map((x) => `<div class="card red"><span class="kick">${esc(x.data.provider)}</span><h3 class="sub" style="font-size:26px">${esc(x.data.title)}</h3>${x.data.amount ? `<b style="font-size:22px">${esc(x.data.amount)}</b>` : ''}${x.data.text ? `<span style="white-space:pre-line">${esc(x.data.text)}</span>` : ''}${x.data.url ? `<a href="${safe(x.data.url)}" target="_blank" rel="noopener">Více informací</a>` : ''}</div>`).join('')}</div></section>`).join('') : '<p>Zatím tu nejsou žádné záznamy.</p>'}</div>`;
+${years.length ? years.map((y) => `<section class="stack" style="gap:12px"><h2 class="sec">${esc(y)}</h2><div class="row">${all.filter((x) => x.data.year === y).map((x) => `<div class="card red"><span class="kick">${esc(x.data.provider)}</span><h3 class="sub" style="font-size:1.625rem">${esc(x.data.title)}</h3>${x.data.amount ? `<b style="font-size:1.375rem">${esc(x.data.amount)}</b>` : ''}${x.data.text ? `<span style="white-space:pre-line">${esc(x.data.text)}</span>` : ''}${x.data.url ? `<a href="${safe(x.data.url)}" target="_blank" rel="noopener">Více informací</a>` : ''}</div>`).join('')}</div></section>`).join('') : '<p>Zatím tu nejsou žádné záznamy.</p>'}</div>`;
 }
 function pPrevence() {
   const num = [['150', 'Hasiči'], ['155', 'Záchranná služba'], ['158', 'Policie'], ['112', 'Jednotné tísňové číslo']];
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Prevence a rady</h1>${manageSet()}<div class="prose">${esc(S('prevence_intro'))}</div>
 <div class="card red" style="flex:none"><h2 class="sub">Tísňová čísla</h2><div class="row">${num.map(([n, l]) => `<a class="num" href="tel:${n}"><b>${n}</b><span>${l}</span></a>`).join('')}</div></div>
-${manage('prevence')}<div class="row">${col('prevence').map((x) => `<div class="card" style="flex:1 1 360px"><h3 class="sub" style="font-size:26px">${esc(x.data.title)}</h3><span style="white-space:pre-line">${esc(x.data.text)}</span></div>`).join('')}</div></div>`;
+${manage('prevence')}<div class="row">${col('prevence').map((x) => `<div class="card" style="flex:1 1 360px"><h3 class="sub" style="font-size:1.625rem">${esc(x.data.title)}</h3><span style="white-space:pre-line">${esc(x.data.text)}</span></div>`).join('')}</div></div>`;
 }
 const vybaveniHtml = () => {
   const v = col('vybaveni'); const g = new Map();
   v.forEach((x) => { const k = x.data.category || 'Ostatní'; if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
   return [...g.entries()].map(([k, l]) => `<div class="card" style="flex:1 1 320px"><span class="kick">${esc(k)}</span><ul style="margin:0;padding-left:18px">${l.map((x) => `<li><b>${esc(x.data.title)}</b>${x.data.text ? ' – ' + esc(x.data.text) : ''}</li>`).join('')}</ul></div>`).join('');
 };
-const cviceniHtml = () => col('cviceni').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')).map((x) => `<div class="hist"><b style="font-size:22px">${cz(x.data.date)}</b><span><b>${esc(x.data.title)}</b>${x.data.text ? '<br>' + esc(x.data.text) : ''}</span></div>`).join('');
+const cviceniHtml = () => col('cviceni').sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')).map((x) => `<div class="hist"><b style="font-size:1.375rem">${cz(x.data.date)}</b><span><b>${esc(x.data.title)}</b>${x.data.text ? '<br>' + esc(x.data.text) : ''}</span></div>`).join('');
 function pTech() {
   const v = col('vozidla'), h = col('vozidla_historie');
   return `<div class="wrap pad stack"><h1 class="big">Technika</h1><p style="margin:0;max-width:700px">${esc(S('technika_intro'))}</p>${manage('vozidla')}${manage('vozidla_historie')}
@@ -247,11 +247,11 @@ function table(d) {
 function pSoutez() {
   const all = col('vysledky').map((x) => x.data);
   const grp = (kind) => { const m = new Map(); all.filter((d) => d.kind === kind).forEach((d) => { if (!m.has(d.year)) m.set(d.year, []); m.get(d.year).push(d); }); return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])); };
-  const blk = (kind, title) => `<h2 class="sec" style="color:var(--red-t);margin-top:16px">${title}</h2>` + grp(kind).map(([y, ds]) => `<section class="stack" style="gap:16px"><h3 class="sub" style="font-size:36px">${kind === 'pohar' ? 'Pohár starosty obce' : 'Mladí hasiči'} ${esc(y)}</h3>${ds.map((d) => `<div class="stack" style="gap:8px">${kind === 'pohar' ? `<div class="kick">${esc(d.category)}</div>` : ''}${table(d)}</div>`).join('')}</section>`).join('');
+  const blk = (kind, title) => `<h2 class="sec" style="color:var(--red-t);margin-top:16px">${title}</h2>` + grp(kind).map(([y, ds]) => `<section class="stack" style="gap:16px"><h3 class="sub" style="font-size:2.25rem">${kind === 'pohar' ? 'Pohár starosty obce' : 'Mladí hasiči'} ${esc(y)}</h3>${ds.map((d) => `<div class="stack" style="gap:8px">${kind === 'pohar' ? `<div class="kick">${esc(d.category)}</div>` : ''}${table(d)}</div>`).join('')}</section>`).join('');
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Naše soutěž</h1><div style="max-width:760px">${esc(S('soutez_intro'))}</div>${manage('vysledky')}${blk('pohar', 'O pohár starosty obce')}${blk('mladi', 'Mladí hasiči – výsledky soutěží')}</div>`;
 }
 function pPartners() {
-  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Partneři</h1>${manage('partners')}<div class="stack" style="max-width:900px">${col('partners').map((x) => `<div class="card">${x.data.logo ? `<img class="logo" src="${safe(x.data.logo)}" alt="">` : ''}<h3 class="sub">${esc(x.data.title)}</h3><div class="prose" style="font-size:17px">${esc(x.data.text)}</div></div>`).join('')}</div></div>`;
+  return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Partneři</h1>${manage('partners')}<div class="stack" style="max-width:900px">${col('partners').map((x) => `<div class="card">${x.data.logo ? `<img class="logo" src="${safe(x.data.logo)}" alt="">` : ''}<h3 class="sub">${esc(x.data.title)}</h3><div class="prose" style="font-size:1.0625rem">${esc(x.data.text)}</div></div>`).join('')}</div></div>`;
 }
 function pSponsors() {
   return `<div class="wrap pad stack" style="gap:32px"><h1 class="big">Sponzoři</h1>${manage('sponsors')}<div class="row">${col('sponsors').map((x) => `<div class="card red" style="flex:1 1 260px">${x.data.logo ? `<img class="logo" src="${safe(x.data.logo)}" alt="">` : ''}<b>${esc(x.data.name)}</b>${x.data.url ? `<a href="${safe(x.data.url)}" target="_blank" rel="noopener">${esc(String(x.data.url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : ''}</div>`).join('')}</div></div>`;
@@ -266,29 +266,29 @@ function pContact() {
 <div class="card red" style="flex:1 1 260px"><span class="kick">IČO a právní forma</span><span>${esc(S('kontakt_ico'))}</span></div>
 ${S('kontakt_ucet') ? `<div class="card red" style="flex:1 1 260px"><span class="kick">Číslo účtu</span><b>${esc(S('kontakt_ucet'))}</b></div>` : ''}
 <div class="card red" style="flex:1 1 260px"><span class="kick">E-mail sboru</span><a href="mailto:${esc(S('kontakt_email'))}"><b>${esc(S('kontakt_email'))}</b></a></div></div>
-<h2 class="sec">Obec Krásná</h2>${manage('obec')}<div class="row">${col('obec').map((x) => `<div class="card" style="flex:1 1 320px"><h3 class="sub" style="font-size:26px">${esc(x.data.title)}</h3><span>${esc(x.data.text)}</span></div>`).join('')}</div>
-<div class="card" style="max-width:640px"><h3 class="sub" style="font-size:26px">Obecní úřad</h3><span>${esc(S('ou_adresa'))}<br>${esc(S('ou_hodiny'))}<br>E-mail: <a href="mailto:${esc(S('ou_email'))}">${esc(S('ou_email'))}</a></span><span>${lines(String(S('ou_tel')).replace(/,\s*/g, '\n')).map(tel).join(' a ')}</span><a href="${safe(S('ou_web'))}" target="_blank" rel="noopener">${esc(String(S('ou_web')).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div>`;
+<h2 class="sec">Obec Krásná</h2>${manage('obec')}<div class="row">${col('obec').map((x) => `<div class="card" style="flex:1 1 320px"><h3 class="sub" style="font-size:1.625rem">${esc(x.data.title)}</h3><span>${esc(x.data.text)}</span></div>`).join('')}</div>
+<div class="card" style="max-width:640px"><h3 class="sub" style="font-size:1.625rem">Obecní úřad</h3><span>${esc(S('ou_adresa'))}<br>${esc(S('ou_hodiny'))}<br>E-mail: <a href="mailto:${esc(S('ou_email'))}">${esc(S('ou_email'))}</a></span><span>${lines(String(S('ou_tel')).replace(/,\s*/g, '\n')).map(tel).join(' a ')}</span><a href="${safe(S('ou_web'))}" target="_blank" rel="noopener">${esc(String(S('ou_web')).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></div></div>`;
 }
 
 /* ---------- administrace ---------- */
 function loginView() {
   if (DEMO) return `<div class="wrap pad stack"><h1 class="big">Správa webu</h1><div class="msg">Web běží v ukázkovém režimu. Pro přihlášení vyplňte <code>js/config.js</code> údaji ze Supabase (postup je v souboru README.md).</div></div>`;
-  return `<div class="wrap pad stack" style="max-width:520px"><h1 class="big" style="font-size:56px">Přihlášení</h1><form id="lf" class="stack" style="gap:16px"><div class="fld"><label for="em">E-mail</label><input id="em" type="email" required autocomplete="username"></div><div class="fld"><label for="pw">Heslo</label><input id="pw" type="password" required autocomplete="current-password"></div><div id="lerr"></div><button class="btn primary" type="submit">Přihlásit se</button></form></div>`;
+  return `<div class="wrap pad stack" style="max-width:520px"><h1 class="big" style="font-size:3.5rem">Přihlášení</h1><form id="lf" class="stack" style="gap:16px"><div class="fld"><label for="em">E-mail</label><input id="em" type="email" required autocomplete="username"></div><div class="fld"><label for="pw">Heslo</label><input id="pw" type="password" required autocomplete="current-password"></div><div id="lerr"></div><button class="btn primary" type="submit">Přihlásit se</button></form></div>`;
 }
 function adminHome() {
   return `<div class="wrap pad stack"><h1 class="big">Správa obsahu</h1><p style="margin:0;max-width:700px">Vyberte, co chcete upravit. Změny se na webu objeví hned po uložení.</p>
-<div class="row"><a class="card" style="text-decoration:none;color:inherit" href="#/admin/historie"><h3 class="sub" style="font-size:26px">Historie změn</h3><span>Kdo a kdy co upravil, s možností vrátit zpět</span></a><a class="card" style="text-decoration:none;color:inherit" href="#/admin/spravci"><h3 class="sub" style="font-size:26px">Správci a heslo</h3><span>Přidání dalších správců, změna hesla</span></a><button type="button" class="card" data-backup><h3 class="sub" style="font-size:26px">Stáhnout zálohu</h3><span>Všechna data webu do jednoho souboru</span></button></div>
-<h2 class="sub">Obsah webu</h2><div class="row"><a class="card red" style="text-decoration:none;color:inherit" href="#/admin/settings"><h3 class="sub" style="font-size:26px">Texty webu</h3><span>Úvod, o sboru, kontakty, patička</span></a>${Object.entries(COLS).map(([k, c]) => `<a class="card" style="text-decoration:none;color:inherit" href="#/admin/${k}"><h3 class="sub" style="font-size:26px">${c.label}</h3><span>${col(k).length} položek</span></a>`).join('')}</div></div>`;
+<div class="row"><a class="card" style="text-decoration:none;color:inherit" href="#/admin/historie"><h3 class="sub" style="font-size:1.625rem">Historie změn</h3><span>Kdo a kdy co upravil, s možností vrátit zpět</span></a><a class="card" style="text-decoration:none;color:inherit" href="#/admin/spravci"><h3 class="sub" style="font-size:1.625rem">Správci a heslo</h3><span>Přidání dalších správců, změna hesla</span></a><button type="button" class="card" data-backup><h3 class="sub" style="font-size:1.625rem">Stáhnout zálohu</h3><span>Všechna data webu do jednoho souboru</span></button></div>
+<h2 class="sub">Obsah webu</h2><div class="row"><a class="card red" style="text-decoration:none;color:inherit" href="#/admin/settings"><h3 class="sub" style="font-size:1.625rem">Texty webu</h3><span>Úvod, o sboru, kontakty, patička</span></a>${Object.entries(COLS).map(([k, c]) => `<a class="card" style="text-decoration:none;color:inherit" href="#/admin/${k}"><h3 class="sub" style="font-size:1.625rem">${c.label}</h3><span>${col(k).length} položek</span></a>`).join('')}</div></div>`;
 }
 function adminList(c) {
   const cfg = COLS[c];
   let items = col(c);
   if (cfg.byDate) items = [...items].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || ''));
-  return `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">${cfg.label}</h1><div><button class="btn primary" data-new="${c}">+ Přidat ${cfg.one}</button></div>
+  return `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">${cfg.label}</h1><div><button class="btn primary" data-new="${c}">+ Přidat ${cfg.one}</button></div>
 <div class="list">${items.map((x, i) => `<div class="it"><div class="nm"><b>${esc(cfg.name(x.data))}</b>${cfg.sub ? `<small>${esc(cfg.sub(x.data))}</small>` : ''}</div><div class="ctl" style="margin:0">${cfg.byDate ? '' : `<button class="btn sm" data-mv="${x.id}:-1" ${i === 0 ? 'disabled' : ''} aria-label="Posunout nahoru">↑</button><button class="btn sm" data-mv="${x.id}:1" ${i === items.length - 1 ? 'disabled' : ''} aria-label="Posunout dolů">↓</button>`}<button class="btn sm" data-edit="${c}:${x.id}">Upravit</button><button class="btn sm danger" data-del="${x.id}">Smazat</button></div></div>`).join('')}</div></div>`;
 }
 function adminSettings() {
-  return `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">Texty webu</h1><form id="sf" class="stack" style="gap:16px">${SETTINGS.map(([g, ks]) => `<h2 class="sub" style="margin-top:16px">${g}</h2>${ks.map(([k, l, t]) => t === 'img' ? `<div class="fld"><label>${l}</label><div class="thumbs" data-img="${k}">${S(k) ? `<div><img src="${safe(S(k))}" alt=""></div>` : ''}</div><input type="file" accept="image/*" data-up="${k}"><input type="hidden" name="${k}" value="${esc(S(k))}"></div>` : `<div class="fld"><label for="s_${k}">${l}</label>${t ? `<textarea id="s_${k}" name="${k}">${esc(S(k))}</textarea>` : `<input id="s_${k}" name="${k}" value="${esc(S(k))}">`}</div>`).join('')}`).join('')}<div id="serr"></div><div><button class="btn primary" type="submit">Uložit</button></div></form></div>`;
+  return `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Texty webu</h1><form id="sf" class="stack" style="gap:16px">${SETTINGS.map(([g, ks]) => `<h2 class="sub" style="margin-top:16px">${g}</h2>${ks.map(([k, l, t]) => t === 'img' ? `<div class="fld"><label>${l}</label><div class="thumbs" data-img="${k}">${S(k) ? `<div><img src="${safe(S(k))}" alt=""></div>` : ''}</div><input type="file" accept="image/*" data-up="${k}"><input type="hidden" name="${k}" value="${esc(S(k))}"></div>` : `<div class="fld"><label for="s_${k}">${l}</label>${t ? `<textarea id="s_${k}" name="${k}">${esc(S(k))}</textarea>` : `<input id="s_${k}" name="${k}" value="${esc(S(k))}">`}</div>`).join('')}`).join('')}<div id="serr"></div><div><button class="btn primary" type="submit">Uložit</button></div></form></div>`;
 }
 
 /* ---- formulář položky ---- */
@@ -454,8 +454,8 @@ function render() {
       if (!isAdmin()) html = loginView();
       else if (!r.parts[1]) html = adminHome();
       else if (r.parts[1] === 'settings') html = adminSettings();
-      else if (r.parts[1] === 'historie') html = `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">Historie změn</h1><p style="margin:0;max-width:700px">Posledních 100 změn. Tlačítkem Vrátit zpět se vrátí původní stav.</p><div class="list" id="hist"><p>Načítám…</p></div></div>`;
-      else if (r.parts[1] === 'spravci') html = `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:56px">Správci a heslo</h1><div id="sprbox"><p>Načítám…</p></div></div>`;
+      else if (r.parts[1] === 'historie') html = `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Historie změn</h1><p style="margin:0;max-width:700px">Posledních 100 změn. Tlačítkem Vrátit zpět se vrátí původní stav.</p><div class="list" id="hist"><p>Načítám…</p></div></div>`;
+      else if (r.parts[1] === 'spravci') html = `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Správci a heslo</h1><div id="sprbox"><p>Načítám…</p></div></div>`;
       else if (COLS[r.parts[1]]) html = adminList(r.parts[1]);
       else html = adminHome();
     } else {
@@ -478,7 +478,8 @@ function bind() {
   const q = $('#q');
   if (q) q.oninput = () => { state.q = q.value; $('#plist').innerHTML = postsList(); $('#yrs').hidden = !!state.q.trim(); };
   const lbs = [...document.querySelectorAll('[data-lb]')];
-  lbs.forEach((im, i) => { const go = () => openLb(lbs.map((x) => x.dataset.lb), i); im.onclick = go; im.onkeydown = (e) => { if (e.key === 'Enter') go(); }; });
+  lbs.forEach((im, i) => { const go = () => openLb(lbs.map((x) => x.dataset.lb), i); im.setAttribute('role', 'button'); im.setAttribute('aria-label', 'Zvětšit fotku' + (im.alt ? ': ' + im.alt : '')); im.onclick = go; im.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+  document.querySelectorAll('.tbl').forEach((t) => { if (t.scrollWidth > t.clientWidth) { t.tabIndex = 0; t.setAttribute('role', 'region'); t.setAttribute('aria-label', 'Tabulka, lze posouvat do stran'); } });
   document.querySelectorAll('[data-backup]').forEach((b) => (b.onclick = backup));
   const lf = $('#lf');
   if (lf) lf.onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $('#em').value, password: $('#pw').value }); if (error) $('#lerr').innerHTML = `<div class="msg err">Přihlášení se nepovedlo: špatný e-mail nebo heslo.</div>`; };
@@ -496,10 +497,36 @@ function bind() {
 }
 
 /* ---------- start ---------- */
+/* ---------- velikost písma a ovládání ---------- */
+const FS = ['100 %', '115 %', '130 %', '150 %'];
+let fs = Math.min(3, Math.max(0, Number(document.documentElement.dataset.fs) || 0));
+function setFs(n, say) {
+  fs = Math.min(3, Math.max(0, n));
+  if (fs) document.documentElement.dataset.fs = fs; else delete document.documentElement.dataset.fs;
+  try { localStorage.setItem('fs', fs); } catch { /* soukromý režim */ }
+  $('#fsm').setAttribute('aria-disabled', fs === 0); $('#fsp').setAttribute('aria-disabled', fs === 3);
+  if (say) $('#fsay').textContent = 'Velikost písma ' + FS[fs];
+}
+$('#fsm').onclick = () => setFs(fs - 1, true);
+$('#fsp').onclick = () => setFs(fs + 1, true);
+setFs(fs);
+function closeMenus() {
+  $('#nav').classList.remove('open'); $('#burger').setAttribute('aria-expanded', 'false');
+  $('#moremenu')?.classList.remove('open'); $('#morebtn')?.setAttribute('aria-expanded', 'false');
+}
+function focusPage() { const h = $('#app h1') || $('#app'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
+$('#skip').onclick = () => { focusPage(); $('#app').scrollIntoView(); };
+$('#totop').onclick = () => { window.scrollTo(0, 0); focusPage(); };
+window.addEventListener('scroll', () => { $('#totop').hidden = window.scrollY < 900; }, { passive: true });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('#moremenu')?.classList.contains('open')) { closeMenus(); $('#morebtn').focus(); }
+  else if ($('#nav').classList.contains('open')) { closeMenus(); $('#burger').focus(); }
+});
 $('#burger').onclick = () => { const n = $('#nav'); const o = n.classList.toggle('open'); $('#burger').setAttribute('aria-expanded', o); };
 const track = () => { try { if (!isAdmin()) window.va?.('event', { name: 'Stránka', data: { page: route().h.slice(0, 60) } }); } catch { /* nic */ } };
 document.addEventListener('click', () => { $('#moremenu')?.classList.remove('open'); $('#morebtn')?.setAttribute('aria-expanded', 'false'); });
-window.addEventListener('hashchange', () => { $('#nav').classList.remove('open'); render(); window.scrollTo(0, 0); track(); });
+window.addEventListener('hashchange', () => { closeMenus(); render(); window.scrollTo(0, 0); focusPage(); track(); });
 Upr.init({ isAdmin, esc, getRaw: () => DB.settings.texty, save: async (m) => { const v = JSON.stringify(m); const { error } = await sb.from('settings').upsert({ key: 'texty', value: v }); if (error) throw error; DB.settings.texty = v; } });
 (async () => {
   try {

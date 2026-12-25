@@ -16,11 +16,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<script>try{var f=+localStorage.getItem("fs");if(f>0&&f<4)document.documentElement.dataset.fs=f}catch(e){}</script>
 </head>
 <body>
+<button type="button" class="skip" id="skip" data-noxl>Přejít na obsah</button>
 <header class="top"><div class="wrap bar">
 <a class="brand" href="#/">SDH Krásná</a>
-<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">Menu</button>
+<div class="fs" role="group" aria-label="Velikost písma" data-noxl><button type="button" id="fsm" aria-label="Zmenšit písmo" title="Zmenšit písmo">A−</button><button type="button" id="fsp" aria-label="Zvětšit písmo" title="Zvětšit písmo">A+</button></div>
+<button class="burger" id="burger" aria-expanded="false">Menu</button>
 <nav id="nav" class="nav" aria-label="Hlavní navigace"></nav>
 </div></header>
 <div id="adminbar" class="adminbar" hidden></div>
@@ -29,6 +32,8 @@
 <span id="f1"></span><span id="f2"></span><span id="fsoc"></span>
 <span><a href="#/admin" id="loginlink">Správa webu</a></span>
 </div></footer>
+<div id="fsay" class="sr" role="status" data-noxl></div>
+<button type="button" id="totop" hidden data-noxl>↑ Nahoru</button>
 <dialog id="dlg"></dialog>
 <dialog id="lb" class="lb"></dialog>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>

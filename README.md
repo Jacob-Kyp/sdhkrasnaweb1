@@ -47,3 +47,9 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 - **Záloha:** Správa obsahu → Stáhnout zálohu (JSON se všemi daty). Obnova se nedělá automaticky.
 - **Historie změn:** spusťte jednou `supabase/historie.sql` v SQL editoru Supabase (nebo migrací). Pak je v administraci „Historie změn“ s tlačítkem Vrátit zpět.
 - **Správci:** administrace → „Správci a heslo“. Využívá Edge Function `spravci` (`supabase/functions/spravci/index.ts`), kterou je potřeba nasadit (`supabase functions deploy spravci --no-verify-jwt`).
+
+## Čitelnost a ovládání
+
+- Tlačítka **A− / A+** v hlavičce mění velikost písma (100, 115, 130, 150 %). Volba se pamatuje v prohlížeči návštěvníka.
+- Velikosti písma v CSS pište v `rem`, ne v `px`, jinak se nebudou zvětšovat.
+- Ovládací prvky mají výšku aspoň 44 px, web jde ovládat klávesnicí (Přejít na obsah, Esc zavírá menu).
