@@ -37,3 +37,13 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 ## Poznámky
 - Texty „Ve sboru od“ u vozidla Avia a telefon Ivany Fiedorové zatím chybí – doplníte ve správě.
 - Zálohu dat uděláte v Supabase (Table editor → Export).
+
+## Novinky: dotace, prevence, tmavý režim, historie, správci
+
+- **Nové stránky:** Dotace a podpora (`#/dotace`), Prevence a rady (`#/prevence`); na stránce Technika přibyly sekce Vybavení jednotky a Cvičení jednotky. Obsah se přidává v administraci (Správa obsahu).
+- **Číslo účtu a sociální sítě:** Správa → Texty webu → „Číslo účtu a sociální sítě“. Zobrazí se jen vyplněné.
+- **Tmavý režim:** přepíná se automaticky podle zařízení (`prefers-color-scheme`).
+- **Rychlé fotky:** v `media/mini/` jsou zmenšené náhledy; nahrávané fotky si vytvoří náhled samy. Plná fotka se otevře po kliknutí.
+- **Záloha:** Správa obsahu → Stáhnout zálohu (JSON se všemi daty). Obnova se nedělá automaticky.
+- **Historie změn:** spusťte jednou `supabase/historie.sql` v SQL editoru Supabase (nebo migrací). Pak je v administraci „Historie změn“ s tlačítkem Vrátit zpět.
+- **Správci:** administrace → „Správci a heslo“. Využívá Edge Function `spravci` (`supabase/functions/spravci/index.ts`), kterou je potřeba nasadit (`supabase functions deploy spravci --no-verify-jwt`).
