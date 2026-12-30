@@ -53,3 +53,7 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 - Tlačítka **A− / A+** v hlavičce mění velikost písma (100, 115, 130, 150 %). Volba se pamatuje v prohlížeči návštěvníka.
 - Velikosti písma v CSS pište v `rem`, ne v `px`, jinak se nebudou zvětšovat.
 - Ovládací prvky mají výšku aspoň 44 px, web jde ovládat klávesnicí (Přejít na obsah, Esc zavírá menu).
+
+## Aby se databáze nepozastavila
+
+Bezplatný plán Supabase pozastaví projekt s nízkým provozem. `vercel.json` proto čtyřikrát denně spouští `api/ping.mjs`, který z databáze přečte pár řádků. Kontrola: otevřete `/api/ping`, má vrátit `"ok": true`.
