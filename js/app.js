@@ -277,7 +277,7 @@ function loginView() {
 }
 function adminHome() {
   return `<div class="wrap pad stack"><h1 class="big">Správa obsahu</h1><p style="margin:0;max-width:700px">Vyberte, co chcete upravit. Změny se na webu objeví hned po uložení.</p>
-<div class="row"><a class="card" style="text-decoration:none;color:inherit" href="#/admin/historie"><h3 class="sub" style="font-size:1.625rem">Historie změn</h3><span>Kdo a kdy co upravil, s možností vrátit zpět</span></a><a class="card" style="text-decoration:none;color:inherit" href="#/admin/spravci"><h3 class="sub" style="font-size:1.625rem">Správci a heslo</h3><span>Přidání dalších správců, změna hesla</span></a><button type="button" class="card" data-backup><h3 class="sub" style="font-size:1.625rem">Stáhnout zálohu</h3><span>Všechna data webu do jednoho souboru</span></button></div>
+<div class="row"><a class="card" style="text-decoration:none;color:inherit" href="#/admin/historie"><h3 class="sub" style="font-size:1.625rem">Historie změn</h3><span>Kdo a kdy co upravil, s možností vrátit zpět</span></a><a class="card" style="text-decoration:none;color:inherit" href="#/admin/spravci"><h3 class="sub" style="font-size:1.625rem">Správci a heslo</h3><span>Přidání dalších správců, změna hesla</span></a><a class="card" style="text-decoration:none;color:inherit" href="#/admin/zalohy"><h3 class="sub" style="font-size:1.625rem">Automatické zálohy</h3><span>Každé pondělí v noci, jde z nich vrátit smazané</span></a><button type="button" class="card" data-backup><h3 class="sub" style="font-size:1.625rem">Stáhnout zálohu</h3><span>Texty a údaje webu do jednoho souboru, bez fotek</span></button></div>
 <h2 class="sub">Obsah webu</h2><div class="row"><a class="card red" style="text-decoration:none;color:inherit" href="#/admin/settings"><h3 class="sub" style="font-size:1.625rem">Texty webu</h3><span>Úvod, o sboru, kontakty, patička</span></a>${Object.entries(COLS).map(([k, c]) => `<a class="card" style="text-decoration:none;color:inherit" href="#/admin/${k}"><h3 class="sub" style="font-size:1.625rem">${c.label}</h3><span>${col(k).length} položek</span></a>`).join('')}</div></div>`;
 }
 function adminList(c) {
@@ -388,9 +388,42 @@ function openLb(list, i) {
 async function backup() {
   const a = await sb.from('items').select('*').order('id'); const b = await sb.from('settings').select('*');
   if (a.error || b.error) { alert('Záloha se nepovedla: ' + (a.error || b.error).message); return; }
-  const blob = new Blob([JSON.stringify({ vytvoreno: new Date().toISOString(), verze: 1, items: a.data, settings: b.data }, null, 1)], { type: 'application/json' });
-  const u = URL.createObjectURL(blob); const l = document.createElement('a');
-  l.href = u; l.download = `zaloha-sdh-krasna-${today()}.json`; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+  ulozJson({ vytvoreno: new Date().toISOString(), verze: 1, items: a.data, settings: b.data }, today());
+}
+function ulozJson(obj, den) {
+  const u = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })); const l = document.createElement('a');
+  l.href = u; l.download = `zaloha-sdh-krasna-${den}.json`; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+async function loadZal(msg = '') {
+  const box = $('#zal'); if (!box) return;
+  $('#zalm').innerHTML = msg;
+  const err = (t) => { $('#zalm').innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+  const { data, error } = await sb.from('zalohy').select('id,created_at,velikost').order('created_at', { ascending: false });
+  if (error) { box.innerHTML = ''; err('Zálohy se nepodařilo načíst: ' + error.message); return; }
+  const den = (z) => new Date(z.created_at).toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' });
+  box.innerHTML = data.length ? data.map((z) => `<div class="it"><div class="nm"><b>${den(z)}</b><small>${Math.max(1, Math.round(z.velikost / 1024))} kB</small></div><div class="ctl" style="margin:0"><button class="btn sm primary" data-zv="${z.id}">Vrátit smazané</button><button class="btn sm" data-zd="${z.id}">Stáhnout</button></div></div>`).join('') : '<p>První záloha se udělá v pondělí v noci.</p>';
+  const nacti = async (id) => { const r = await sb.from('zalohy').select('data,created_at').eq('id', Number(id)); if (r.error || !r.data?.[0]) throw new Error(r.error?.message || 'záloha nenalezena'); return r.data[0]; };
+  box.querySelectorAll('[data-zd]').forEach((b) => (b.onclick = async () => { try { const z = await nacti(b.dataset.zd); ulozJson(z.data, String(z.created_at).slice(0, 10)); } catch (e) { err('Zálohu se nepodařilo stáhnout: ' + e.message); } }));
+  box.querySelectorAll('[data-zv]').forEach((b) => (b.onclick = async () => { try { vratitSmazane(Number(b.dataset.zv), await nacti(b.dataset.zv), den); } catch (e) { err('Zálohu se nepodařilo načíst: ' + e.message); } }));
+}
+async function vratitSmazane(id, z, den) {
+  const ted = await sb.from('items').select('id'); if (ted.error) throw new Error(ted.error.message);
+  const mam = new Set(ted.data.map((x) => x.id)); const chybi = z.data.items.filter((x) => !mam.has(x.id));
+  const sk = [...new Set(chybi.map((x) => x.collection))]; const d = $('#dlg');
+  const nazev = (x) => { let n = ''; try { n = COLS[x.collection]?.name(x.data); } catch { /* nic */ } return n || x.data.title || x.data.name || x.data.text || 'položka ' + x.id; };
+  d.innerHTML = `<form class="dlg" id="zf"><h2 class="sub">Vrátit smazané</h2><p style="margin:0">Záloha: ${den(z)}. ${chybi.length ? 'Zaškrtněte, co chcete vrátit. Co na webu je, to se nezmění.' : 'Nic nechybí, na webu je všechno z téhle zálohy.'}</p>
+${sk.map((k) => `<fieldset class="zfs"><legend>${esc(COLS[k]?.label || k)}</legend>${chybi.filter((x) => x.collection === k).map((x) => `<label><input type="checkbox" name="i" value="${x.id}"><span>${esc(String(nazev(x)).slice(0, 120))}</span></label>`).join('')}</fieldset>`).join('')}
+<div id="zferr" role="alert"></div><div class="ctl">${chybi.length ? '<button class="btn primary" type="submit">Vrátit vybrané</button>' : ''}<button class="btn" type="button" id="zfc">Zavřít</button></div></form>`;
+  $('#zfc').onclick = () => d.close();
+  $('#zf').onsubmit = async (e) => {
+    e.preventDefault(); const ids = [...d.querySelectorAll('[name=i]:checked')].map((x) => Number(x.value));
+    const bad = (t) => { $('#zferr').innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+    if (!ids.length) { bad('Nejdřív něco zaškrtněte.'); return; }
+    const r = await sb.rpc('zaloha_vrat', { p_zaloha: id, p_ids: ids });
+    if (r.error) { bad('Vrácení se nepovedlo: ' + r.error.message); return; }
+    d.close(); await load(); loadZal(`<div class="msg">Hotovo, počet vrácených položek: ${r.data}.</div>`);
+  };
+  d.showModal();
 }
 async function loadHist() {
   const box = $('#hist'); if (!box) return;
@@ -455,6 +488,7 @@ function render() {
       else if (!r.parts[1]) html = adminHome();
       else if (r.parts[1] === 'settings') html = adminSettings();
       else if (r.parts[1] === 'historie') html = `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Historie změn</h1><p style="margin:0;max-width:700px">Posledních 100 změn. Tlačítkem Vrátit zpět se vrátí původní stav.</p><div class="list" id="hist"><p>Načítám…</p></div></div>`;
+      else if (r.parts[1] === 'zalohy') html = `<div class="wrap pad stack"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Automatické zálohy</h1><p style="margin:0;max-width:700px">Web se zálohuje sám každé pondělí v noci a drží se posledních 8 záloh. Když někdo něco omylem smaže, dá se to odtud vrátit. Nahrané fotky v záloze nejsou, jen odkazy na ně.</p><div id="zalm" role="status"></div><div class="list" id="zal"><p>Načítám…</p></div></div>`;
       else if (r.parts[1] === 'spravci') html = `<div class="wrap pad stack" style="max-width:820px"><div><a class="btn" href="#/admin">Zpět na přehled</a></div><h1 class="big" style="font-size:3.5rem">Správci a heslo</h1><div id="sprbox"><p>Načítám…</p></div></div>`;
       else if (COLS[r.parts[1]]) html = adminList(r.parts[1]);
       else html = adminHome();
@@ -467,7 +501,7 @@ function render() {
   document.title = r.parts[0] === 'aktuality' && r.parts[1] ? (DB.items.find((x) => String(x.id) === String(r.parts[1]))?.data.title || 'SDH Krásná') + ' – SDH Krásná' : 'SDH Krásná';
   bind();
   Upr.ui(); Upr.apply();
-  if (adm && isAdmin()) { if (r.parts[1] === 'historie') loadHist(); if (r.parts[1] === 'spravci') loadSpravci(); }
+  if (adm && isAdmin()) { if (r.parts[1] === 'historie') loadHist(); if (r.parts[1] === 'zalohy') loadZal(); if (r.parts[1] === 'spravci') loadSpravci(); }
 }
 function bind() {
   document.querySelectorAll('[data-year]').forEach((b) => (b.onclick = () => { state.year = b.dataset.year; render(); }));

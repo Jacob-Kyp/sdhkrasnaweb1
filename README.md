@@ -57,3 +57,7 @@ V souboru `js/config.js` doplňte `SUPABASE_URL` a `SUPABASE_ANON_KEY`. (Anon kl
 ## Aby se databáze nepozastavila
 
 Bezplatný plán Supabase pozastaví projekt s nízkým provozem. `vercel.json` proto čtyřikrát denně spouští `api/ping.mjs`, který z databáze přečte pár řádků. Kontrola: otevřete `/api/ping`, má vrátit `"ok": true`.
+
+## Automatické zálohy
+
+Databáze se zálohuje sama každé pondělí v 2:30 UTC (`supabase/zalohy.sql`, úloha pg_cron `tydenni-zaloha`) a drží posledních 8 záloh v tabulce `zalohy`. Správa obsahu → Automatické zálohy: Stáhnout nebo Vrátit smazané. Zálohy jsou ve stejném projektu Supabase a neobsahují soubory fotek.
